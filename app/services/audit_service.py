@@ -1,12 +1,33 @@
-from collections.abc import Mapping
-from typing import Any
+from __future__ import annotations
 
-import psycopg
+from collections.abc import Mapping
+from types import TracebackType
+from typing import Any, Protocol
+
 from psycopg.types.json import Jsonb
 
 
+class AuditCursor(Protocol):
+    def __enter__(self) -> AuditCursor: ...
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> bool | None: ...
+
+    def execute(
+        self, query: str, params: tuple[Any, ...] | None = None
+    ) -> Any: ...
+
+
+class AuditConnection(Protocol):
+    def cursor(self) -> AuditCursor: ...
+
+
 def record_audit_event(
-    conn: psycopg.Connection,
+    conn: AuditConnection,
     *,
     actor_id: int | None,
     action: str,

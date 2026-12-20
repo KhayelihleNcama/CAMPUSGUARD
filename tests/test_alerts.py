@@ -29,8 +29,10 @@ class FakeCursor:
         if query.startswith("SELECT ALERT_ID"):
             self.db.rows = [{"alert_id": 3, "title": "Campus notice"}]
         elif query.startswith("SELECT INCIDENT_ID"):
+            assert params is not None
             self.row = self.db.incidents.get(params[0])
         elif query.startswith("INSERT INTO ALERTS"):
+            assert params is not None
             incident_id, campus_id, zone_id, title, message, severity, _published_by = params
             self.row = {
                 "alert_id": 17,
