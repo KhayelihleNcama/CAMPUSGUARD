@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 # CAMPUSGUARD
 
 A campus security backend built with **Flask** and **PostgreSQL 18**. It handles the full incident lifecycle (report, verify, alert, assign, resolve) with role-based access control, concurrency-safe officer assignment, and atomic audit logging.
