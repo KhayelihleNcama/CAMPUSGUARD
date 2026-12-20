@@ -1,22 +1,107 @@
 import os
-from typing import Any, cast
-
-import pytest
+import uuid
 import psycopg
 from psycopg.rows import dict_row
+import pytest
+from werkzeug.security import generate_password_hash
+
+from app import create_app
 
 
-@pytest.fixture
+def _database_url() -> str:
+    return os.environ.get(
+        "TEST_DATABASE_URL",
+        os.environ.get(
+            "DATABASE_URL",
+            "postgresql://postgres:postgres@127.0.0.1:5432/campusguard",
+        ),
+    )
+
+
+@pytest.fixture(scope="session")
+def app():
+    flask_app = create_app()
+    flask_app.config.update(TESTING=True)
+    return flask_app
+
+
+@pytest.fixture()
+def client(app):
+    with app.test_client() as test_client:
+        yield test_client
+
+
+@pytest.fixture()
 def db_conn():
-    dsn = os.environ.get("TEST_DATABASE_URL") or os.environ.get("DATABASE_URL")
-    if not dsn:
-        pytest.skip("Set DATABASE_URL or TEST_DATABASE_URL to run integration tests")
-
-    conn = psycopg.connect(dsn, row_factory=cast(Any, dict_row))
+    conn = psycopg.connect(_database_url(), row_factory=dict_row)
     try:
-        # Keep test mutations isolated when possible; if a test uses its own
-        # conn.transaction(), clean up synthetic rows in finally/teardown.
         yield conn
         conn.rollback()
     finally:
         conn.close()
+
+
+def _create_test_user(conn, role: str, password: str = "TestPass123!") -> dict:
+    suffix = uuid.uuid4().hex[:8]
+    email = f"pytest.{role.lower()}.{suffix}@dut4life.ac.za"
+    full_name = f"Pytest {role.title()} {suffix}"
+    password_hash = generate_password_hash(password)
+
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO public.users (full_name, email, password_hash, role, is_active)
+            VALUES (%s, %s, %s, %s, TRUE)
+            RETURNING user_id, email, role
+            """,
+            (full_name, email, password_hash, role),
+        )
+        row = cur.fetchone()
+    conn.commit()
+    return {
+        "user_id": int(row["user_id"]),
+        "email": row["email"],
+        "role": row["role"],
+        "password": password,
+    }
+
+
+@pytest.fixture()
+def officer_user(db_conn):
+    user = _create_test_user(db_conn, "OFFICER")
+    try:
+        yield user
+    finally:
+        _cleanup_test_user(db_conn, user["user_id"])
+
+
+@pytest.fixture()
+def student_user(db_conn):
+    user = _create_test_user(db_conn, "STUDENT")
+    try:
+        yield user
+    finally:
+        _cleanup_test_user(db_conn, user["user_id"])
+
+
+def _cleanup_test_user(conn, user_id: int) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            DELETE FROM public.audit_logs
+            WHERE actor_id = %s
+               OR (entity_type = 'USER' AND entity_id = %s)
+               OR (
+                   entity_type = 'INCIDENT'
+                   AND entity_id IN (
+                       SELECT incident_id::text
+                       FROM public.incidents
+                       WHERE reporter_id = %s
+                   )
+               )
+            """,
+            (user_id, str(user_id), user_id),
+        )
+        cur.execute("DELETE FROM public.incidents WHERE reporter_id = %s", (user_id,))
+        cur.execute("DELETE FROM public.users WHERE user_id = %s", (user_id,))
+    conn.commit()

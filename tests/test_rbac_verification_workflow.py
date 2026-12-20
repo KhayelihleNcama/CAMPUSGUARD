@@ -134,3 +134,5 @@ def test_officer_reject_and_duplicate_409_with_audit_log(
     audits = _fetch_audit_actions(db_conn, incident_id, "INCIDENT_REJECTED")
     assert len(audits) == 1
     assert audits[0]["actor_id"] == officer_user["user_id"]
+_login(client, officer_user["email"], officer_user["password"])
+_login(client, student_user["email"], student_user["password"])
