@@ -3,9 +3,10 @@ import uuid
 import psycopg
 from psycopg.rows import dict_row
 import pytest
-from werkzeug.security import generate_password_hash
+from typing import Any, cast
 
 from app import create_app
+from app.security import hash_password
 
 
 def _database_url() -> str:
@@ -33,7 +34,7 @@ def client(app):
 
 @pytest.fixture()
 def db_conn():
-    conn = psycopg.connect(_database_url(), row_factory=dict_row)
+    conn = psycopg.connect(_database_url(), row_factory=cast(Any, dict_row))
     try:
         yield conn
         conn.rollback()
@@ -45,13 +46,15 @@ def _create_test_user(conn, role: str, password: str = "TestPass123!") -> dict:
     suffix = uuid.uuid4().hex[:8]
     email = f"pytest.{role.lower()}.{suffix}@dut4life.ac.za"
     full_name = f"Pytest {role.title()} {suffix}"
-    password_hash = generate_password_hash(password)
+    password_hash = hash_password(password)
 
     with conn.cursor() as cur:
         cur.execute(
             """
-            INSERT INTO public.users (full_name, email, password_hash, role, is_active)
-            VALUES (%s, %s, %s, %s, TRUE)
+            INSERT INTO public.users (
+                full_name, email, password_hash, role, account_status
+            )
+            VALUES (%s, %s, %s, %s, 'ACTIVE')
             RETURNING user_id, email, role
             """,
             (full_name, email, password_hash, role),
