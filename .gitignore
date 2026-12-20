@@ -5,3 +5,6 @@ __pycache__/
 .env
 cookies.txt
 *.log
+cookies_*.txt
+incident_lifecycle.json
+resolve.json
