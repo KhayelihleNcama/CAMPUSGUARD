@@ -191,11 +191,11 @@ def test_assignment_transition_returns_200(
 ):
     _login_session(client, user_id=7, role="OFFICER")
 
-    def transition(_conn, *, incident_id, actor_user_id, actor_role):
+    def transition(_conn, *, incident_id, actor_id, actor_role):
         return AssignmentTransitionResult(
             assignment_id=55,
             incident_id=incident_id,
-            officer_id=actor_user_id,
+            officer_id=actor_id,
             status=assignment_status,
             workflow_status=workflow_status,
         )

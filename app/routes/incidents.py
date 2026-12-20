@@ -297,7 +297,7 @@ def verify_incident(incident_id: int):
             verify_incident_service(
                 conn,
                 incident_id=incident_id,
-                actor_user_id=verifier_id,
+                actor_id=verifier_id,
                 actor_role=session.get("role") or "",
                 notes=notes,
             )
@@ -305,7 +305,7 @@ def verify_incident(incident_id: int):
             else reject_incident_service(
                 conn,
                 incident_id=incident_id,
-                actor_user_id=verifier_id,
+                actor_id=verifier_id,
                 actor_role=session.get("role") or "",
                 reason=notes or "",
             )

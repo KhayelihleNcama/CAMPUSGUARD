@@ -12,10 +12,15 @@ class TestConfig(Config):
 
 
 class FakeTransaction:
+    def __init__(self, db):
+        self.db = db
+
     def __enter__(self):
+        self.db.in_transaction = True
         return self
 
     def __exit__(self, exc_type, exc, tb):
+        self.db.in_transaction = False
         return False
 
 
@@ -32,6 +37,7 @@ class FakeCursor:
 
     def execute(self, sql, params=None):
         query = " ".join(sql.split()).upper()
+        self.db.query_transactions.append(self.db.in_transaction)
 
         if query.startswith("INSERT INTO USERS"):
             assert params is not None
@@ -59,6 +65,7 @@ class FakeCursor:
 
         elif query.startswith("INSERT INTO AUDIT_LOGS"):
             self.db.audit_logs.append(params)
+            self.db.audit_transactions.append(self.db.in_transaction)
             self._one = None
 
     def fetchone(self):
@@ -69,10 +76,12 @@ class FakeConnection:
     def __init__(self):
         self.users_by_email = {}
         self.audit_logs = []
+        self.audit_transactions = []
+        self.query_transactions = []
         self.next_id = 1
 
     def transaction(self):
-        return FakeTransaction()
+        return FakeTransaction(self)
 
     def cursor(self):
         return FakeCursor(self)
@@ -86,15 +95,6 @@ def fake_db():
 @pytest.fixture()
 def app(fake_db, monkeypatch):
     application = create_app(TestConfig)
-
-    # Stub portal/officer/admin targets so login redirect checks stay self-contained.
-    for endpoint, path in [
-        ("portal.dashboard", "/portal"),
-        ("officer.queue", "/officer/queue"),
-        ("admin.dashboard", "/admin"),
-    ]:
-        application.add_url_rule(path, endpoint=endpoint, view_func=lambda: ("ok", 200))
-
     monkeypatch.setattr("app.routes.auth.get_db", lambda _app: fake_db)
     return application
 
@@ -185,6 +185,46 @@ def test_login_verifies_password_and_sets_session(client, fake_db):
     with client.session_transaction() as sess:
         assert sess["user_id"] == 7
         assert sess["role"] == "OFFICER"
+
+    login_audits = [
+        params for params in fake_db.audit_logs if params[1] == "AUTH_LOGIN"
+    ]
+    assert len(login_audits) == 1
+    assert fake_db.audit_transactions[-1] is True
+    assert all(fake_db.query_transactions)
+
+
+@pytest.mark.parametrize(
+    ("role", "expected_path"),
+    [
+        ("ADMIN", "/incidents/queue"),
+        ("OFFICER", "/incidents/queue"),
+        ("STUDENT", "/incidents/mine"),
+        ("STAFF", "/incidents/mine"),
+    ],
+)
+def test_form_login_redirects_to_registered_role_route(
+    client, fake_db, role, expected_path
+):
+    email = f"redirect-{role.lower()}@dut.ac.za"
+    fake_db.users_by_email[email] = {
+        "user_id": 25,
+        "full_name": "Login Redirect User",
+        "email": email,
+        "password_hash": hash_password("OfficerPass123"),
+        "role": role.lower(),
+        "account_status": "ACTIVE",
+    }
+
+    response = client.post(
+        "/auth/login",
+        data={"email": email, "password": "OfficerPass123"},
+    )
+
+    assert response.status_code == 302
+    assert response.location.endswith(expected_path)
+    with client.session_transaction() as session:
+        assert session["role"] == role
 
 
 def test_login_blocks_suspended_account(client, fake_db):

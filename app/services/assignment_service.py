@@ -207,7 +207,7 @@ def _transition_active_assignment(
     conn: psycopg.Connection,
     *,
     incident_id: int,
-    actor_user_id: int,
+    actor_id: int,
     actor_role: str,
     assignment_status: str,
     workflow_status: str,
@@ -259,7 +259,7 @@ def _transition_active_assignment(
                     raise AssignmentConflictError(
                         "Incident does not have an active assignment"
                     )
-                if role == "OFFICER" and assignment["officer_id"] != actor_user_id:
+                if role == "OFFICER" and assignment["officer_id"] != actor_id:
                     raise ForbiddenZoneError(
                         "Only the assigned officer can update this assignment"
                     )
@@ -298,7 +298,7 @@ def _transition_active_assignment(
                 )
                 record_audit_event(
                     conn,
-                    actor_id=actor_user_id,
+                    actor_id=actor_id,
                     action=action,
                     entity_type="INCIDENT",
                     entity_id=incident_id,
@@ -335,14 +335,14 @@ def release_assignment(
     conn: psycopg.Connection,
     *,
     incident_id: int,
-    actor_user_id: int,
+    actor_id: int,
     actor_role: str,
 ) -> AssignmentTransitionResult:
     """Release an active assignment and reopen its verified incident."""
     return _transition_active_assignment(
         conn,
         incident_id=incident_id,
-        actor_user_id=actor_user_id,
+        actor_id=actor_id,
         actor_role=actor_role,
         assignment_status="RELEASED",
         workflow_status="OPEN",
@@ -354,14 +354,14 @@ def resolve_assignment(
     conn: psycopg.Connection,
     *,
     incident_id: int,
-    actor_user_id: int,
+    actor_id: int,
     actor_role: str,
 ) -> AssignmentTransitionResult:
     """Complete an active assignment and resolve its incident atomically."""
     return _transition_active_assignment(
         conn,
         incident_id=incident_id,
-        actor_user_id=actor_user_id,
+        actor_id=actor_id,
         actor_role=actor_role,
         assignment_status="COMPLETED",
         workflow_status="RESOLVED",

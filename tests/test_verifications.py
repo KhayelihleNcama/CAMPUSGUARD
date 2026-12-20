@@ -75,7 +75,7 @@ def test_verify_route_returns_verification_result(client, monkeypatch):
     assert response.get_json()["incident"]["status"] == "VERIFIED"
     assert captured == {
         "incident_id": 10,
-        "actor_user_id": 7,
+        "actor_id": 7,
         "actor_role": "OFFICER",
         "notes": " Confirmed ",
     }

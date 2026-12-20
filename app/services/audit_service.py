@@ -12,7 +12,7 @@ def record_audit_event(
     action: str,
     entity_type: str,
     entity_id: int | str | None,
-    metadata: Mapping[str, Any],
+    metadata: Mapping[str, Any] | None = None,
     ip_address: str | None = None,
 ) -> None:
     """Write an audit event using CAMPUSGUARD's audit_logs schema."""
@@ -29,7 +29,7 @@ def record_audit_event(
                 action,
                 entity_type,
                 str(entity_id) if entity_id is not None else None,
-                Jsonb(dict(metadata)),
+                Jsonb(dict(metadata) if metadata is not None else {}),
                 ip_address,
             ),
         )

@@ -4,6 +4,7 @@ import pytest
 
 from app import create_app
 from app.config import Config
+from app.services.audit_service import record_audit_event
 
 
 class TestConfig(Config):
@@ -153,6 +154,22 @@ def test_publish_alert_inserts_alert_and_audit_in_one_transaction(client):
         ["INSERT", "INTO", "ALERTS"],
         ["INSERT", "INTO", "AUDIT_LOGS"],
     ]
+
+
+def test_audit_event_defaults_metadata_and_stringifies_entity_id():
+    db = FakeConnection()
+
+    record_audit_event(
+        db,
+        actor_id=None,
+        action="TEST_AUDIT",
+        entity_type="INCIDENT",
+        entity_id=17,
+    )
+
+    params = db.audits[0][0]
+    assert params[:4] == (None, "TEST_AUDIT", "INCIDENT", "17")
+    assert params[4].obj == {}
 
 
 @pytest.mark.parametrize(

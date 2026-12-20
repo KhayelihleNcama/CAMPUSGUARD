@@ -33,8 +33,8 @@ def _review_response(
     notes: str | None = None,
     rejection_reason: str | None = None,
 ):
-    user_id, role = _auth_context()
-    if not user_id:
+    actor_id, role = _auth_context()
+    if not actor_id:
         return jsonify({"error": "Authentication required"}), 401
     if role not in VERIFIER_ROLES:
         return jsonify({"error": "Insufficient permissions"}), 403
@@ -45,7 +45,7 @@ def _review_response(
             result = verify_incident(
                 conn,
                 incident_id=incident_id,
-                actor_user_id=user_id,
+                actor_id=actor_id,
                 actor_role=role,
                 notes=notes,
             )
@@ -53,7 +53,7 @@ def _review_response(
             result = reject_incident(
                 conn,
                 incident_id=incident_id,
-                actor_user_id=user_id,
+                actor_id=actor_id,
                 actor_role=role,
                 reason=rejection_reason,
             )

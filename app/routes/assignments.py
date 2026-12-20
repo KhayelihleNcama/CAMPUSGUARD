@@ -45,7 +45,7 @@ def release(incident_id: int):
         result = release_assignment(
             get_db(current_app),
             incident_id=incident_id,
-            actor_user_id=user_id,
+            actor_id=user_id,
             actor_role=role or "",
         )
         return jsonify(asdict(result)), 200
@@ -65,7 +65,7 @@ def resolve(incident_id: int):
         result = resolve_assignment(
             get_db(current_app),
             incident_id=incident_id,
-            actor_user_id=user_id,
+            actor_id=user_id,
             actor_role=role or "",
         )
         return jsonify(asdict(result)), 200

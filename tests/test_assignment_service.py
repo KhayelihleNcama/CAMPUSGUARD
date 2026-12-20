@@ -221,7 +221,7 @@ def test_assignment_transition_updates_state_and_audit_atomically(
     }
 
     result = transition(
-        db, incident_id=11, actor_user_id=7, actor_role="OFFICER"
+        db, incident_id=11, actor_id=7, actor_role="OFFICER"
     )
 
     assert result.assignment_id == 8
@@ -247,7 +247,7 @@ def test_assignment_transition_rejects_another_officer(transition):
     }
 
     with pytest.raises(ForbiddenZoneError, match="assigned officer"):
-        transition(db, incident_id=11, actor_user_id=9, actor_role="OFFICER")
+        transition(db, incident_id=11, actor_id=9, actor_role="OFFICER")
 
     assert db.active_assignment["status"] == "ACTIVE"
     assert not db.audits
@@ -258,7 +258,7 @@ def test_assignment_transition_requires_active_assignment(transition):
     db: Any = FakeConnection()
 
     with pytest.raises(AssignmentConflictError, match="active assignment"):
-        transition(db, incident_id=11, actor_user_id=7, actor_role="OFFICER")
+        transition(db, incident_id=11, actor_id=7, actor_role="OFFICER")
 
     assert not db.audits
 

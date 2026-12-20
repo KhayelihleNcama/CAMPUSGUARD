@@ -51,7 +51,7 @@ def _review_incident(
     conn: psycopg.Connection,
     *,
     incident_id: int,
-    actor_user_id: int,
+    actor_id: int,
     actor_role: str,
     target_status: str,
     action_name: str,
@@ -125,11 +125,11 @@ def _review_incident(
                     )
                     VALUES (%s, %s, %s, %s)
                     """,
-                    (incident_id, actor_user_id, target_status, cleaned_reason),
+                    (incident_id, actor_id, target_status, cleaned_reason),
                 )
                 record_audit_event(
                     conn,
-                    actor_id=actor_user_id,
+                    actor_id=actor_id,
                     action=action_name,
                     entity_type="INCIDENT",
                     entity_id=incident_id,
@@ -146,7 +146,7 @@ def _review_incident(
             previous_status=current_status,
             status=updated["verification_status"],
             workflow_status=updated["workflow_status"],
-            verified_by=actor_user_id,
+            verified_by=actor_id,
             reason=cleaned_reason,
         )
     except errors.LockNotAvailable as exc:
@@ -164,7 +164,7 @@ def verify_incident(
     conn: psycopg.Connection,
     *,
     incident_id: int,
-    actor_user_id: int,
+    actor_id: int,
     actor_role: str,
     notes: str | None = None,
 ) -> VerificationResult:
@@ -172,7 +172,7 @@ def verify_incident(
     return _review_incident(
         conn,
         incident_id=incident_id,
-        actor_user_id=actor_user_id,
+        actor_id=actor_id,
         actor_role=actor_role,
         target_status="VERIFIED",
         action_name="INCIDENT_VERIFIED",
@@ -184,7 +184,7 @@ def reject_incident(
     conn: psycopg.Connection,
     *,
     incident_id: int,
-    actor_user_id: int,
+    actor_id: int,
     actor_role: str,
     reason: str,
 ) -> VerificationResult:
@@ -192,7 +192,7 @@ def reject_incident(
     return _review_incident(
         conn,
         incident_id=incident_id,
-        actor_user_id=actor_user_id,
+        actor_id=actor_id,
         actor_role=actor_role,
         target_status="REJECTED",
         action_name="INCIDENT_REJECTED",
