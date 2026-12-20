@@ -142,62 +142,63 @@ def login():
         return redirect(url_for("auth.login_form"))
 
     conn = get_db(current_app)
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT user_id, full_name, email, password_hash, role, account_status
-            FROM users
-            WHERE email = %s
-            """,
-            (email,),
-        )
-        user = cur.fetchone()
-
-    if user is None:
-        msg = "Invalid email or password."
-        if _wants_json():
-            return jsonify({"error": msg}), 401
-        flash(msg, "error")
-        return redirect(url_for("auth.login_form"))
-
-    if not verify_password(password, user["password_hash"]):
-        msg = "Invalid email or password."
-        if _wants_json():
-            return jsonify({"error": msg}), 401
-        flash(msg, "error")
-        return redirect(url_for("auth.login_form"))
-
-    if user["account_status"] != "ACTIVE":
-        msg = "Account is not active. Contact an administrator."
-        if _wants_json():
-            return jsonify({"error": msg}), 403
-        flash(msg, "error")
-        return redirect(url_for("auth.login_form"))
-
-    session.clear()
-    session["user_id"] = user["user_id"]
-    session["role"] = user["role"]
-    session["full_name"] = user["full_name"]
-
     with conn.transaction():
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT user_id, full_name, email, password_hash, role, account_status
+                FROM users
+                WHERE email = %s
+                """,
+                (email,),
+            )
+            user = cur.fetchone()
+
+        if user is None:
+            msg = "Invalid email or password."
+            if _wants_json():
+                return jsonify({"error": msg}), 401
+            flash(msg, "error")
+            return redirect(url_for("auth.login_form"))
+
+        if not verify_password(password, user["password_hash"]):
+            msg = "Invalid email or password."
+            if _wants_json():
+                return jsonify({"error": msg}), 401
+            flash(msg, "error")
+            return redirect(url_for("auth.login_form"))
+
+        if user["account_status"] != "ACTIVE":
+            msg = "Account is not active. Contact an administrator."
+            if _wants_json():
+                return jsonify({"error": msg}), 403
+            flash(msg, "error")
+            return redirect(url_for("auth.login_form"))
+
+        role = (user["role"] or "").upper()
         _record_audit(
             conn,
             actor_id=user["user_id"],
             action="AUTH_LOGIN",
             entity_id=str(user["user_id"]),
-            metadata={"role": user["role"]},
+            metadata={"role": role},
         )
 
+    session.clear()
+    session["user_id"] = user["user_id"]
+    session["role"] = role
+    session["full_name"] = user["full_name"]
+
     if _wants_json():
-        return jsonify({"user_id": user["user_id"], "role": user["role"]}), 200
+        return jsonify({"user_id": user["user_id"], "role": role}), 200
 
     role_home = {
-        "ADMIN": "admin.dashboard",
-        "OFFICER": "officer.queue",
-        "STUDENT": "portal.dashboard",
-        "STAFF": "portal.dashboard",
+        "ADMIN": "incidents.verification_queue",
+        "OFFICER": "incidents.verification_queue",
+        "STUDENT": "incidents.my_incidents",
+        "STAFF": "incidents.my_incidents",
     }
-    return redirect(url_for(role_home.get(user["role"], "portal.dashboard")))
+    return redirect(url_for(role_home.get(role, "incidents.my_incidents")))
 
 
 @auth_bp.post("/logout")

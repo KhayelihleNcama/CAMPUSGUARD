@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # CAMPUSGUARD
 
 A campus security backend built with **Flask** and **PostgreSQL 18**. It handles the full incident lifecycle (report, verify, alert, assign, resolve) with role-based access control, concurrency-safe officer assignment, and atomic audit logging.
@@ -288,3 +289,43 @@ Then confirm nothing sensitive is tracked: `git ls-files` should not list `.env`
 ## Status
 
 Backend core complete with 64/64 tests passing. Remaining work is integration verification and release readiness.
+=======
+# CAMPUSGUARD
+
+## Local development
+
+Copy `.env.example` to `.env` and set `DATABASE_URL` to the PostgreSQL database
+for this environment. Set `FLASK_APP=app:create_app` for Flask's application
+factory. Set a unique `SECRET_KEY` outside local development; never commit `.env`.
+
+In PowerShell, start the non-debug development server with:
+
+```powershell
+$env:FLASK_APP = "app:create_app"
+$env:FLASK_DEBUG = "0"
+Remove-Item Env:\FLASK_ENV -ErrorAction SilentlyContinue
+.\.venv\Scripts\python.exe -m flask run --host 127.0.0.1 --port 5000
+```
+
+`create_app()` registers blueprints in this order: auth, campuses, incidents,
+assignments, verifications, and alerts. Keep registrations in the factory so
+each app instance receives one registration of each blueprint.
+
+## Pre-release checks
+
+- Run the complete test suite:
+  `.\.venv\Scripts\python.exe -m pytest -v --tb=short tests`
+- Back up the target database and apply reviewed schema migrations before
+  deploying code that depends on schema changes. This repository currently has
+  no migration runner or migration scripts; `sql/schema.sql` contains starter
+  reference seed data, not a complete schema migration.
+- Confirm the database has the partial unique index
+  `uq_active_assignment_per_incident`, the expected foreign keys, and the
+  `audit_logs.actor_id` / `metadata_json` columns. The actor foreign key is
+  expected to use `ON DELETE SET NULL`.
+- Keep state changes and their audit writes in the same transaction. Test
+  rollback paths before deployment.
+- For a live smoke test, use isolated synthetic accounts and incidents. Verify
+  audit rows before deleting test users (their deletion sets `actor_id` to
+  `NULL`), then remove all smoke rows and cookie jars.
+>>>>>>> 6206fac (chore: baseline CAMPUSGUARD backend, README, and pytest CI)
