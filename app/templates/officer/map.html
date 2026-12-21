@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block title %}Active Incident Map — CampusGuard{% endblock %}
+
+{% block content %}
+<section class="cg-page" data-endpoint="/incidents/map">
+  <header class="cg-header">
+    <div>
+      <h1>Verified Active Incidents</h1>
+      <p class="cg-muted">Showing <code>VERIFIED</code> incidents in <code>OPEN</code>, <code>ASSIGNED</code>, or <code>IN_PROGRESS</code> states. Reporter identities are omitted for POPIA compliance.</p>
+    </div>
+    <button type="button" id="refresh-map-btn" class="cg-btn">Refresh</button>
+  </header>
+
+  <section id="active-alerts-panel" class="cg-alerts-strip" aria-label="Active campus alerts">
+    <p class="cg-muted">Loading active alerts...</p>
+  </section>
+
+  <div id="map-incidents-grid" class="cg-grid">
+    <p class="cg-muted">Loading verified incidents...</p>
+  </div>
+</section>
+
+<script>
+(() => {
+  const alertsPanel = document.getElementById("active-alerts-panel");
+  const grid = document.getElementById("map-incidents-grid");
+
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  async function loadAlerts() {
+    const res = await fetch("/api/alerts/");
+    const data = await res.json().catch(() => ({}));
+    const alerts = Array.isArray(data.alerts) ? data.alerts : [];
+    if (!alerts.length) {
+      alertsPanel.innerHTML = `<p class="cg-muted">No active campus alerts.</p>`;
+      return;
+    }
+    alertsPanel.innerHTML = alerts.map((a) => `
+      <article class="cg-alert" data-severity="${escapeHtml(a.severity)}">
+        <strong>[${escapeHtml(a.severity)}] ${escapeHtml(a.title)}</strong>
+        <span>— ${escapeHtml(a.message)} (Campus ${a.campus_id}, Zone ${a.zone_id})</span>
+      </article>
+    `).join("");
+  }
+
+  async function loadMapIncidents() {
+    const res = await fetch("/incidents/map");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      grid.innerHTML = `<p class="cg-alert" data-variant="error">${escapeHtml(data.error || "Unable to load map.")}</p>`;
+      return;
+    }
+    const items = Array.isArray(data.incidents) ? data.incidents : [];
+    if (!items.length) {
+      grid.innerHTML = `<p class="cg-muted">No active verified incidents right now.</p>`;
+      return;
+    }
+    grid.innerHTML = items.map((item) => `
+      <article class="cg-card" data-incident-id="${item.incident_id}" data-sos="${item.is_sos ? "1" : "0"}">
+        <header>
+          <span class="cg-badge">${item.is_sos ? "SOS" : escapeHtml(item.category_name || "Incident")}</span>
+          <span>${escapeHtml(item.workflow_status)}</span>
+        </header>
+        <h2>#${item.incident_id} — ${escapeHtml(item.title)}</h2>
+        <p class="cg-muted">Campus ${item.campus_id} · Zone ${item.zone_id}</p>
+      </article>
+    `).join("");
+  }
+
+  document.getElementById("refresh-map-btn").addEventListener("click", () => {
+    loadAlerts();
+    loadMapIncidents();
+  });
+
+  loadAlerts();
+  loadMapIncidents();
+})();
+</script>
+{% endblock %}

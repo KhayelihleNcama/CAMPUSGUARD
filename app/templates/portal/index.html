@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+
+{% block title %}Student Safety Portal — CampusGuard{% endblock %}
+
+{% block content %}
+<section class="cg-page">
+  <header class="cg-header">
+    <div>
+      <h1>Campus Safety Portal</h1>
+      <p class="cg-muted">Submit reports, trigger SOS assistance, and track your submitted incidents.</p>
+    </div>
+  </header>
+
+  <section id="portal-alerts" class="cg-alerts-strip" aria-label="Campus alerts">
+    <p class="cg-muted">Loading campus alerts...</p>
+  </section>
+
+  <div id="portal-feedback" class="cg-alert" role="status" aria-live="polite" hidden></div>
+
+  <div class="cg-two-col">
+    <form id="incident-form" class="cg-card" method="post" action="/incidents">
+      <h2>Report an Incident</h2>
+      <label>
+        Title
+        <input type="text" name="title" required maxlength="160">
+      </label>
+      <label>
+        Description
+        <textarea name="description" rows="3" required></textarea>
+      </label>
+      <label>
+        Campus ID
+        <input type="number" name="campus_id" min="1" value="1" required>
+      </label>
+      <label>
+        Zone ID
+        <input type="number" name="zone_id" min="1" value="1" required>
+      </label>
+      <label>
+        Category ID
+        <input type="number" name="category_id" min="1" value="1" required>
+      </label>
+      <button type="submit" class="cg-btn">Submit Report</button>
+    </form>
+
+    <form id="sos-form" class="cg-card cg-card-sos" method="post" action="/incidents/sos">
+      <h2>Emergency SOS</h2>
+      <p class="cg-muted">SOS supplements—not replaces—official emergency services.</p>
+      <label>
+        Title
+        <input type="text" name="title" value="Urgent SOS" required maxlength="160">
+      </label>
+      <label>
+        Description
+        <textarea name="description" rows="3" required></textarea>
+      </label>
+      <label>
+        Campus ID
+        <input type="number" name="campus_id" min="1" value="1" required>
+      </label>
+      <label>
+        Zone ID
+        <input type="number" name="zone_id" min="1" value="1" required>
+      </label>
+      <label>
+        Category ID
+        <input type="number" name="category_id" min="1" value="1" required>
+      </label>
+      <button type="submit" class="cg-btn cg-btn-danger">Send SOS</button>
+    </form>
+  </div>
+
+  <section class="cg-section">
+    <h2>My Incidents</h2>
+    <div class="cg-table-wrap">
+      <table class="cg-table" aria-label="My submitted incidents">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Title</th>
+            <th>Type</th>
+            <th>Verification</th>
+            <th>Workflow</th>
+          </tr>
+        </thead>
+        <tbody id="mine-tbody">
+          <tr><td colspan="5" class="cg-muted">Loading your reports...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>
+
+<script>
+(() => {
+  const feedback = document.getElementById("portal-feedback");
+  const alertsEl = document.getElementById("portal-alerts");
+  const mineTbody = document.getElementById("mine-tbody");
+
+  function showNotice(text, isError = false) {
+    feedback.textContent = text;
+    feedback.hidden = false;
+    feedback.dataset.variant = isError ? "error" : "ok";
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  async function loadAlerts() {
+    const res = await fetch("/api/alerts/");
+    const data = await res.json().catch(() => ({}));
+    const alerts = Array.isArray(data.alerts) ? data.alerts : [];
+    alertsEl.innerHTML = alerts.length
+      ? alerts.map((a) => `<div class="cg-alert"><strong>[${escapeHtml(a.severity)}] ${escapeHtml(a.title)}</strong> — ${escapeHtml(a.message)}</div>`).join("")
+      : `<p class="cg-muted">No active alerts.</p>`;
+  }
+
+  async function loadMine() {
+    const res = await fetch("/incidents/mine");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      mineTbody.innerHTML = `<tr><td colspan="5">${escapeHtml(data.error || "Unable to load incidents.")}</td></tr>`;
+      return;
+    }
+    const items = Array.isArray(data.incidents) ? data.incidents : [];
+    if (!items.length) {
+      mineTbody.innerHTML = `<tr><td colspan="5" class="cg-muted">You have not submitted any incidents yet.</td></tr>`;
+      return;
+    }
+    mineTbody.innerHTML = items.map((row) => `
+      <tr>
+        <td>#${row.incident_id}</td>
+        <td>${escapeHtml(row.title)}</td>
+        <td>${row.is_sos ? "SOS" : "Report"}</td>
+        <td>${escapeHtml(row.verification_status)}</td>
+        <td>${escapeHtml(row.workflow_status)}</td>
+      </tr>
+    `).join("");
+  }
+
+  async function submitForm(form, url, successPrefix) {
+    const fd = new FormData(form);
+    const payload = {
+      title: String(fd.get("title") || "").trim(),
+      description: String(fd.get("description") || "").trim(),
+      campus_id: Number(fd.get("campus_id")),
+      zone_id: Number(fd.get("zone_id")),
+      category_id: Number(fd.get("category_id")),
+    };
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showNotice(data.error || `Submission failed (${res.status})`, true);
+      return;
+    }
+    const id = data.incident_id ?? data.incident?.incident_id ?? "";
+    const extra = data.disclaimer ? ` — ${data.disclaimer}` : "";
+    showNotice(`${successPrefix} #${id}${extra}`);
+    form.reset();
+    await loadMine();
+  }
+
+  document.getElementById("incident-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitForm(e.currentTarget, "/incidents", "Incident submitted");
+  });
+
+  document.getElementById("sos-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitForm(e.currentTarget, "/incidents/sos", "SOS submitted");
+  });
+
+  loadAlerts();
+  loadMine();
+})();
+</script>
+{% endblock %}

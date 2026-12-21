@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}CampusGuard{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/campusguard.css') }}">
+</head>
+<body>
+  <header class="cg-topbar">
+    <a class="cg-brand" href="/portal">CampusGuard</a>
+    <nav class="cg-nav" aria-label="Primary navigation">
+      <a href="/portal">Portal</a>
+      {% if session.get("role") in ("OFFICER", "ADMIN") %}
+        <a href="/officer/queue">Queue</a>
+        <a href="/officer/map">Map</a>
+      {% endif %}
+      {% if session.get("user_id") %}
+        <form method="post" action="/auth/logout" class="cg-inline-form">
+          <button type="submit" class="cg-btn cg-btn-secondary">Logout</button>
+        </form>
+      {% else %}
+        <a href="/auth/login">Login</a>
+      {% endif %}
+    </nav>
+  </header>
+
+  <main id="main-content">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

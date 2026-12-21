@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+
+{% block title %}Officer Verification Queue — CampusGuard{% endblock %}
+
+{% block content %}
+<section class="cg-page" data-endpoint="/incidents/queue">
+  <header class="cg-header">
+    <div>
+      <h1>Verification Queue</h1>
+      <p class="cg-muted">Review unverified reports, prioritize SOS entries, and manage active officer assignments.</p>
+    </div>
+    <form id="queue-filter-form" class="cg-filters" method="get">
+      <label>
+        Campus ID
+        <input type="number" name="campus_id" id="filter-campus-id" min="1" placeholder="All">
+      </label>
+      <label>
+        Zone ID
+        <input type="number" name="zone_id" id="filter-zone-id" min="1" placeholder="All">
+      </label>
+      <button type="submit" class="cg-btn">Filter</button>
+    </form>
+  </header>
+
+  <div id="queue-feedback" class="cg-alert" role="status" aria-live="polite" hidden></div>
+
+  <div class="cg-table-wrap">
+    <table class="cg-table" aria-label="Unverified incident queue">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Priority</th>
+          <th>Title</th>
+          <th>Campus / Zone</th>
+          <th>Workflow</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="queue-tbody">
+        <tr><td colspan="6" class="cg-muted">Loading queue...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <dialog id="alert-dialog" class="cg-dialog">
+    <form id="publish-alert-form" method="dialog">
+      <h2>Publish Campus Alert</h2>
+      <p class="cg-muted">Only <code>VERIFIED</code> incidents can publish alerts.</p>
+      <label>
+        Incident ID
+        <input type="number" name="incident_id" id="alert-incident-id" required readonly>
+      </label>
+      <label>
+        Severity
+        <select name="severity" id="alert-severity">
+          <option value="LOW">LOW</option>
+          <option value="MEDIUM" selected>MEDIUM</option>
+          <option value="HIGH">HIGH</option>
+          <option value="CRITICAL">CRITICAL</option>
+        </select>
+      </label>
+      <label>
+        Title
+        <input type="text" name="title" id="alert-title" required maxlength="160">
+      </label>
+      <label>
+        Message
+        <textarea name="message" id="alert-message" rows="3" required></textarea>
+      </label>
+      <div class="cg-actions">
+        <button type="submit" class="cg-btn">Publish Alert</button>
+        <button type="button" id="close-alert-dialog" class="cg-btn cg-btn-secondary">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+</section>
+
+<script>
+(() => {
+  const tbody = document.getElementById("queue-tbody");
+  const feedback = document.getElementById("queue-feedback");
+  const filterForm = document.getElementById("queue-filter-form");
+  const dialog = document.getElementById("alert-dialog");
+  const alertForm = document.getElementById("publish-alert-form");
+
+  function showNotice(text, isError = false) {
+    feedback.textContent = text;
+    feedback.hidden = false;
+    feedback.dataset.variant = isError ? "error" : "ok";
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  async function apiPost(url, body = null) {
+    const opts = { method: "POST", headers: {} };
+    if (body !== null) {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch(url, opts);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Request failed (${res.status})`);
+    }
+    return data;
+  }
+
+  async function loadQueue() {
+    const params = new URLSearchParams();
+    const campus = document.getElementById("filter-campus-id").value.trim();
+    const zone = document.getElementById("filter-zone-id").value.trim();
+    if (campus) params.set("campus_id", campus);
+    if (zone) params.set("zone_id", zone);
+
+    const url = params.toString() ? `/incidents/queue?${params}` : "/incidents/queue";
+    const res = await fetch(url);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      tbody.innerHTML = `<tr><td colspan="6">${escapeHtml(data.error || "Unable to load queue.")}</td></tr>`;
+      return;
+    }
+
+    const rows = Array.isArray(data.queue) ? data.queue : [];
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="cg-muted">No unverified incidents in this filter.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = rows.map((item) => `
+      <tr data-incident-id="${item.incident_id}">
+        <td>#${item.incident_id}</td>
+        <td>${item.is_sos ? "SOS" : "Standard"}</td>
+        <td>
+          <strong>${escapeHtml(item.title)}</strong>
+          <div class="cg-muted">${escapeHtml(item.description || "")}</div>
+        </td>
+        <td>C${item.campus_id} / Z${item.zone_id}</td>
+        <td>${escapeHtml(item.workflow_status)}</td>
+        <td class="cg-actions">
+          <button type="button" class="cg-btn" data-action="verify" data-id="${item.incident_id}">Verify</button>
+          <button type="button" class="cg-btn cg-btn-secondary" data-action="reject" data-id="${item.incident_id}">Reject</button>
+          <button type="button" class="cg-btn" data-action="self-assign" data-id="${item.incident_id}">Self-Assign</button>
+          <button type="button" class="cg-btn cg-btn-secondary" data-action="release" data-id="${item.incident_id}">Release</button>
+          <button type="button" class="cg-btn" data-action="resolve" data-id="${item.incident_id}">Resolve</button>
+          <button type="button" class="cg-btn cg-btn-secondary" data-action="alert" data-id="${item.incident_id}">Alert</button>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  tbody.addEventListener("click", async (event) => {
+    const btn = event.target.closest("button[data-action]");
+    if (!btn) return;
+    const id = btn.dataset.id;
+    const action = btn.dataset.action;
+
+    if (action === "alert") {
+      document.getElementById("alert-incident-id").value = id;
+      dialog.showModal();
+      return;
+    }
+
+    try {
+      if (action === "verify") {
+        await apiPost(`/api/incidents/${id}/verify`, { decision: "VERIFIED" });
+        showNotice(`Incident #${id} verified.`);
+      } else if (action === "reject") {
+        await apiPost(`/api/incidents/${id}/reject`, { decision: "REJECTED" });
+        showNotice(`Incident #${id} rejected.`);
+      } else if (action === "self-assign") {
+        await apiPost(`/api/incidents/${id}/self-assign`);
+        showNotice(`Incident #${id} self-assigned.`);
+      } else if (action === "release") {
+        await apiPost(`/api/incidents/${id}/release`);
+        showNotice(`Assignment released for incident #${id}.`);
+      } else if (action === "resolve") {
+        const notes = window.prompt("Resolution notes:", "Resolved on duty") || "Resolved";
+        const out = await apiPost(`/api/incidents/${id}/resolve`, { notes });
+        showNotice(`Incident #${id} -> ${out.workflow_status || "RESOLVED"}.`);
+      }
+      await loadQueue();
+    } catch (err) {
+      showNotice(err.message, true);
+    }
+  });
+
+  alertForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const payload = {
+        incident_id: Number(document.getElementById("alert-incident-id").value),
+        severity: document.getElementById("alert-severity").value,
+        title: document.getElementById("alert-title").value.trim(),
+        message: document.getElementById("alert-message").value.trim(),
+      };
+      const out = await apiPost("/api/alerts/", payload);
+      dialog.close();
+      alertForm.reset();
+      showNotice(`Alert #${out.alert?.alert_id ?? ""} published.`);
+    } catch (err) {
+      showNotice(err.message, true);
+    }
+  });
+
+  document.getElementById("close-alert-dialog").addEventListener("click", () => dialog.close());
+  filterForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    loadQueue();
+  });
+
+  loadQueue();
+})();
+</script>
+{% endblock %}

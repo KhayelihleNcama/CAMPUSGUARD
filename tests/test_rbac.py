@@ -15,7 +15,7 @@ class TestConfig(Config):
 def app():
     application = create_app(TestConfig)
 
-    @application.get("/officer/queue")
+    @application.get("/rbac-test/officer/queue")
     @roles_required("OFFICER", "ADMIN")
     def officer_queue():
         return "Officer Queue", 200
@@ -45,7 +45,7 @@ def login_session(client, user_id: int, role: str):
 
 
 def test_unauthenticated_request_returns_401(client):
-    res = client.get("/officer/queue")
+    res = client.get("/rbac-test/officer/queue")
     assert res.status_code == 401
 
 
@@ -58,14 +58,14 @@ def test_unauthenticated_api_request_returns_json_401(client):
 @pytest.mark.parametrize("role", ["STUDENT", "STAFF"])
 def test_student_and_staff_cannot_access_officer_queue(client, role):
     login_session(client, user_id=10, role=role)
-    res = client.get("/officer/queue")
+    res = client.get("/rbac-test/officer/queue")
     assert res.status_code == 403
 
 
 def test_officer_can_access_officer_queue_but_not_admin_users(client):
     login_session(client, user_id=20, role="OFFICER")
 
-    queue_res = client.get("/officer/queue")
+    queue_res = client.get("/rbac-test/officer/queue")
     assert queue_res.status_code == 200
 
     admin_res = client.get("/admin/users")
@@ -75,7 +75,7 @@ def test_officer_can_access_officer_queue_but_not_admin_users(client):
 def test_admin_can_access_privileged_html_and_api_routes(client):
     login_session(client, user_id=1, role="ADMIN")
 
-    assert client.get("/officer/queue").status_code == 200
+    assert client.get("/rbac-test/officer/queue").status_code == 200
     assert client.get("/admin/users").status_code == 200
 
     api_res = client.get("/api/v1/audit-logs")
@@ -85,5 +85,5 @@ def test_admin_can_access_privileged_html_and_api_routes(client):
 
 def test_role_check_is_case_insensitive(client):
     login_session(client, user_id=21, role="officer")
-    res = client.get("/officer/queue")
+    res = client.get("/rbac-test/officer/queue")
     assert res.status_code == 200
