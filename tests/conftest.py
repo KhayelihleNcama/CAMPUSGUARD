@@ -79,6 +79,41 @@ def officer_user(db_conn):
 
 
 @pytest.fixture()
+def officer_profile(db_conn, officer_user):
+    user_id = officer_user["user_id"]
+    with db_conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO public.officer_profiles (
+                user_id,
+                badge_number,
+                active_campus_id,
+                active_zone_id,
+                availability_status,
+                updated_at
+            )
+            VALUES (%s, %s, %s, %s, 'AVAILABLE', NOW())
+            ON CONFLICT (user_id) DO UPDATE
+                SET active_campus_id = EXCLUDED.active_campus_id,
+                    active_zone_id = EXCLUDED.active_zone_id,
+                    availability_status = EXCLUDED.availability_status,
+                    updated_at = NOW()
+            """,
+            (user_id, f"PYTEST-{user_id}", 1, 1),
+        )
+    db_conn.commit()
+    try:
+        yield user_id
+    finally:
+        with db_conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM public.officer_profiles WHERE user_id = %s",
+                (user_id,),
+            )
+        db_conn.commit()
+
+
+@pytest.fixture()
 def student_user(db_conn):
     user = _create_test_user(db_conn, "STUDENT")
     try:
