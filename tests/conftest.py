@@ -42,6 +42,33 @@ def db_conn():
         conn.close()
 
 
+@pytest.fixture()
+def cleanup_incident(db_conn):
+    created_ids: list[int] = []
+    yield created_ids
+    if not created_ids:
+        return
+
+    id_strs = [str(incident_id) for incident_id in created_ids]
+    with db_conn.cursor() as cur:
+        cur.execute(
+            """
+            DELETE FROM public.audit_logs
+            WHERE entity_type = 'INCIDENT' AND entity_id = ANY(%s)
+            """,
+            (id_strs,),
+        )
+        cur.execute(
+            "DELETE FROM public.incident_assignments WHERE incident_id = ANY(%s)",
+            (created_ids,),
+        )
+        cur.execute(
+            "DELETE FROM public.incidents WHERE incident_id = ANY(%s)",
+            (created_ids,),
+        )
+    db_conn.commit()
+
+
 def _create_test_user(conn, role: str, password: str = "TestPass123!") -> dict:
     suffix = uuid.uuid4().hex[:8]
     email = f"pytest.{role.lower()}.{suffix}@dut4life.ac.za"
@@ -140,6 +167,19 @@ def _cleanup_test_user(conn, user_id: int) -> None:
             """,
             (user_id, str(user_id), user_id),
         )
+        cur.execute(
+            """
+            DELETE FROM public.incident_assignments
+            WHERE officer_id = %s
+               OR incident_id IN (
+                   SELECT incident_id
+                   FROM public.incidents
+                   WHERE reporter_id = %s
+               )
+            """,
+            (user_id, user_id),
+        )
         cur.execute("DELETE FROM public.incidents WHERE reporter_id = %s", (user_id,))
+        cur.execute("DELETE FROM public.officer_profiles WHERE user_id = %s", (user_id,))
         cur.execute("DELETE FROM public.users WHERE user_id = %s", (user_id,))
     conn.commit()

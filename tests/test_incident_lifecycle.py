@@ -1,6 +1,3 @@
-import pytest
-
-
 def _login_session(client, email: str, password: str) -> None:
     resp = client.post(
         "/auth/login",
@@ -30,32 +27,6 @@ def _create_and_verify_incident(client, created_ids: list[int]) -> int:
     assert verify_resp.status_code == 200, verify_resp.get_data(as_text=True)
     assert verify_resp.get_json()["incident"]["status"] == "VERIFIED"
     return incident_id
-
-
-@pytest.fixture()
-def cleanup_incident(db_conn):
-    created_ids: list[int] = []
-    yield created_ids
-    if not created_ids:
-        return
-
-    with db_conn.cursor() as cur:
-        cur.execute(
-            """
-            DELETE FROM public.audit_logs
-            WHERE entity_type = 'INCIDENT' AND entity_id = ANY(%s)
-            """,
-            ([str(incident_id) for incident_id in created_ids],),
-        )
-        cur.execute(
-            "DELETE FROM public.incident_assignments WHERE incident_id = ANY(%s)",
-            (created_ids,),
-        )
-        cur.execute(
-            "DELETE FROM public.incidents WHERE incident_id = ANY(%s)",
-            (created_ids,),
-        )
-    db_conn.commit()
 
 
 def test_officer_incident_lifecycle_and_duplicate_409(
