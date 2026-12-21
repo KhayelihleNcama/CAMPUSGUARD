@@ -174,6 +174,10 @@ def test_login_verifies_password_and_sets_session(client, fake_db):
         "role": "OFFICER",
         "account_status": "ACTIVE",
     }
+    with client.session_transaction() as sess:
+        sess["csrf_token"] = "before-login"
+        csrf_before_login = sess["csrf_token"]
+    assert csrf_before_login
 
     bad = client.post("/auth/login", json={"email": email, "password": "WrongPassword"})
     assert bad.status_code == 401
@@ -185,6 +189,7 @@ def test_login_verifies_password_and_sets_session(client, fake_db):
     with client.session_transaction() as sess:
         assert sess["user_id"] == 7
         assert sess["role"] == "OFFICER"
+        assert sess["csrf_token"] != csrf_before_login
 
     login_audits = [
         params for params in fake_db.audit_logs if params[1] == "AUTH_LOGIN"
@@ -247,6 +252,7 @@ def test_logout_clears_session_and_records_audit(client, fake_db):
         sess["user_id"] = 7
         sess["role"] = "OFFICER"
         sess["full_name"] = "Officer One"
+        sess["csrf_token"] = "before-logout"
 
     res = client.post("/auth/logout", headers={"X-Requested-With": "XMLHttpRequest"}, json={})
     assert res.status_code == 200
@@ -255,5 +261,6 @@ def test_logout_clears_session_and_records_audit(client, fake_db):
     with client.session_transaction() as sess:
         assert "user_id" not in sess
         assert "role" not in sess
+        assert sess["csrf_token"] != "before-logout"
 
     assert any(params[1] == "AUTH_LOGOUT" for params in fake_db.audit_logs)

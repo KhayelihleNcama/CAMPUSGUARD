@@ -9,6 +9,17 @@
       <h1>Campus Safety Portal</h1>
       <p class="cg-muted">Submit reports, trigger SOS assistance, and track your submitted incidents.</p>
     </div>
+    <form id="portal-alert-filter-form" class="cg-filters" method="get">
+      <label>
+        Campus ID
+        <input type="number" name="campus_id" id="portal-filter-campus-id" min="1" placeholder="All">
+      </label>
+      <label>
+        Zone ID
+        <input type="number" name="zone_id" id="portal-filter-zone-id" min="1" placeholder="All">
+      </label>
+      <button type="submit" class="cg-btn cg-btn-secondary">Filter Alerts</button>
+    </form>
   </header>
 
   <section id="portal-alerts" class="cg-alerts-strip" aria-label="Campus alerts">
@@ -96,6 +107,7 @@
   const feedback = document.getElementById("portal-feedback");
   const alertsEl = document.getElementById("portal-alerts");
   const mineTbody = document.getElementById("mine-tbody");
+  const alertFilterForm = document.getElementById("portal-alert-filter-form");
 
   function showNotice(text, isError = false) {
     feedback.textContent = text;
@@ -111,8 +123,18 @@
       .replaceAll('"', "&quot;");
   }
 
-  async function loadAlerts() {
-    const res = await fetch("/api/alerts/");
+  function getAlertQuery() {
+    const params = new URLSearchParams();
+    const campus = document.getElementById("portal-filter-campus-id").value.trim();
+    const zone = document.getElementById("portal-filter-zone-id").value.trim();
+    if (campus) params.set("campus_id", campus);
+    if (zone) params.set("zone_id", zone);
+    return params.toString();
+  }
+
+  async function loadAlerts(query = "") {
+    const url = query ? `/api/alerts/?${query}` : "/api/alerts/";
+    const res = await fetch(url);
     const data = await res.json().catch(() => ({}));
     const alerts = Array.isArray(data.alerts) ? data.alerts : [];
     alertsEl.innerHTML = alerts.length
@@ -152,7 +174,7 @@
       zone_id: Number(fd.get("zone_id")),
       category_id: Number(fd.get("category_id")),
     };
-    const res = await fetch(url, {
+    const res = await apiFetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -167,6 +189,7 @@
     showNotice(`${successPrefix} #${id}${extra}`);
     form.reset();
     await loadMine();
+    await loadAlerts(getAlertQuery());
   }
 
   document.getElementById("incident-form").addEventListener("submit", (e) => {
@@ -179,7 +202,12 @@
     submitForm(e.currentTarget, "/incidents/sos", "SOS submitted");
   });
 
-  loadAlerts();
+  alertFilterForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    loadAlerts(getAlertQuery());
+  });
+
+  loadAlerts(getAlertQuery());
   loadMine();
 })();
 </script>

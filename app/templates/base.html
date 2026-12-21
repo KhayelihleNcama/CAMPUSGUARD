@@ -4,7 +4,42 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}CampusGuard{% endblock %}</title>
+  <meta name="csrf-token" content="{{ csrf_token_value | default(session.get('csrf_token', ''), true) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/campusguard.css') }}">
+  <script>
+    function getCsrfToken() {
+      const meta = document.querySelector('meta[name="csrf-token"]');
+      return meta ? meta.getAttribute("content").trim() : "";
+    }
+
+    async function apiFetch(url, options = {}) {
+      const method = (options.method || "GET").toUpperCase();
+      const headers = new Headers(options.headers || {});
+
+      if (
+        options.body &&
+        !(options.body instanceof FormData) &&
+        !headers.has("Content-Type")
+      ) {
+        headers.set("Content-Type", "application/json");
+      }
+
+      if (!["GET", "HEAD", "OPTIONS", "TRACE"].includes(method)) {
+        const token = getCsrfToken();
+        if (token) {
+          headers.set("X-CSRF-Token", token);
+          headers.set("X-CSRFToken", token);
+        }
+      }
+
+      return fetch(url, {
+        credentials: "same-origin",
+        ...options,
+        method,
+        headers,
+      });
+    }
+  </script>
 </head>
 <body>
   <header class="cg-topbar">
@@ -17,6 +52,7 @@
       {% endif %}
       {% if session.get("user_id") %}
         <form method="post" action="/auth/logout" class="cg-inline-form">
+          <input type="hidden" name="csrf_token" value="{{ session.get('csrf_token', '') }}">
           <button type="submit" class="cg-btn cg-btn-secondary">Logout</button>
         </form>
       {% else %}

@@ -60,7 +60,7 @@ class FakeConnection:
 @pytest.fixture
 def client():
     app = create_app()
-    app.config.update(TESTING=True)
+    app.config.update(TESTING=True, SESSION_COOKIE_SECURE=False)
     return app.test_client()
 
 

@@ -109,6 +109,18 @@ def test_list_alerts_returns_alert_rows(client):
     assert response.get_json()["alerts"][0]["alert_id"] == 3
 
 
+def test_list_alerts_binds_optional_filter_values(client):
+    test_client, db = client
+
+    response = test_client.get("/api/alerts/?campus_id=4&zone_id=12")
+
+    assert response.status_code == 200
+    query, params, _ = db.queries[0]
+    assert "CAMPUS_ID = %S" in query
+    assert "ZONE_ID = %S" in query
+    assert params == [4, 12]
+
+
 def test_publish_alert_requires_authorized_user(client):
     test_client, _db = client
 

@@ -19,21 +19,52 @@ def _client_ip() -> str | None:
     return request.remote_addr
 
 
+def _parse_optional_positive_int(param_name: str) -> int | None:
+    raw = request.args.get(param_name)
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    try:
+        value = int(cleaned)
+    except ValueError:
+        return None
+    return value if value > 0 else None
+
+
 @alerts_bp.get("/")
 def list_alerts():
-    """Return campus-wide alerts."""
+    """Return campus-wide alerts, optionally filtered by campus and zone."""
+    campus_id = _parse_optional_positive_int("campus_id")
+    zone_id = _parse_optional_positive_int("zone_id")
+
+    if (request.args.get("campus_id") is not None and campus_id is None) or (
+        request.args.get("zone_id") is not None and zone_id is None
+    ):
+        return jsonify({"alerts": []}), 200
+
+    clauses = ["is_active = TRUE"]
+    params: list[int] = []
+    if campus_id is not None:
+        clauses.append("campus_id = %s")
+        params.append(campus_id)
+    if zone_id is not None:
+        clauses.append("zone_id = %s")
+        params.append(zone_id)
+
+    sql = f"""
+        SELECT alert_id, incident_id, campus_id, zone_id, title, message,
+               severity, published_at AS created_at
+        FROM alerts
+        WHERE {" AND ".join(clauses)}
+        ORDER BY published_at DESC, alert_id DESC
+    """
+
     try:
         conn = get_db()
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT alert_id, incident_id, campus_id, zone_id, title, message,
-                       severity, published_at AS created_at
-                FROM alerts
-                WHERE is_active = TRUE
-                ORDER BY published_at DESC, alert_id DESC
-                """
-            )
+            cur.execute(sql, params)
             rows = cur.fetchall()
         return jsonify({"alerts": rows}), 200
     except psycopg.Error:

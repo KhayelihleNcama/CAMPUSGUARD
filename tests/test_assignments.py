@@ -237,6 +237,7 @@ def test_duplicate_active_assignment_returns_conflict_and_http_409(
         assert exc.value.status_code == 409
 
         app = create_app(Config)
+        app.config.update(TESTING=True, SESSION_COOKIE_SECURE=False)
         monkeypatch.setattr(
             "app.routes.assignments.get_db", lambda _app: db_conn
         )
@@ -244,8 +245,10 @@ def test_duplicate_active_assignment_returns_conflict_and_http_409(
         with client.session_transaction() as session:
             session["user_id"] = data["officer_ok_id"]
             session["role"] = "OFFICER"
+            session["csrf_token"] = "assignment-test-token"
         response = client.post(
-            f"/api/incidents/{data['incident_id']}/self-assign"
+            f"/api/incidents/{data['incident_id']}/self-assign",
+            headers={"X-CSRF-Token": "assignment-test-token"},
         )
         assert response.status_code == 409
     finally:

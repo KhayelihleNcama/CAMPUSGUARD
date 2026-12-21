@@ -14,7 +14,7 @@ import psycopg
 from collections.abc import Mapping
 
 from app.extensions import get_db
-from app.security import hash_password, verify_password
+from app.security import hash_password, rotate_csrf_token, verify_password
 from app.services.audit_service import record_audit_event
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
@@ -188,6 +188,7 @@ def login():
     session["user_id"] = user["user_id"]
     session["role"] = role
     session["full_name"] = user["full_name"]
+    rotate_csrf_token()
 
     if _wants_json():
         return jsonify({"user_id": user["user_id"], "role": role}), 200
@@ -215,6 +216,7 @@ def logout():
                 metadata={},
             )
     session.clear()
+    rotate_csrf_token()
     if _wants_json():
         return jsonify({"status": "logged_out"}), 200
     flash("You have been logged out.", "info")

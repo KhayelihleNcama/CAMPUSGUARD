@@ -9,7 +9,18 @@
       <h1>Verified Active Incidents</h1>
       <p class="cg-muted">Showing <code>VERIFIED</code> incidents in <code>OPEN</code>, <code>ASSIGNED</code>, or <code>IN_PROGRESS</code> states. Reporter identities are omitted for POPIA compliance.</p>
     </div>
-    <button type="button" id="refresh-map-btn" class="cg-btn">Refresh</button>
+    <form id="map-filter-form" class="cg-filters" method="get">
+      <label>
+        Campus ID
+        <input type="number" name="campus_id" id="map-filter-campus-id" min="1" placeholder="All">
+      </label>
+      <label>
+        Zone ID
+        <input type="number" name="zone_id" id="map-filter-zone-id" min="1" placeholder="All">
+      </label>
+      <button type="submit" class="cg-btn">Apply</button>
+      <button type="button" id="refresh-map-btn" class="cg-btn cg-btn-secondary">Refresh</button>
+    </form>
   </header>
 
   <section id="active-alerts-panel" class="cg-alerts-strip" aria-label="Active campus alerts">
@@ -25,6 +36,7 @@
 (() => {
   const alertsPanel = document.getElementById("active-alerts-panel");
   const grid = document.getElementById("map-incidents-grid");
+  const filterForm = document.getElementById("map-filter-form");
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -34,8 +46,18 @@
       .replaceAll('"', "&quot;");
   }
 
-  async function loadAlerts() {
-    const res = await fetch("/api/alerts/");
+  function getAlertQuery() {
+    const params = new URLSearchParams();
+    const campus = document.getElementById("map-filter-campus-id").value.trim();
+    const zone = document.getElementById("map-filter-zone-id").value.trim();
+    if (campus) params.set("campus_id", campus);
+    if (zone) params.set("zone_id", zone);
+    return params.toString();
+  }
+
+  async function loadAlerts(query = "") {
+    const url = query ? `/api/alerts/?${query}` : "/api/alerts/";
+    const res = await fetch(url);
     const data = await res.json().catch(() => ({}));
     const alerts = Array.isArray(data.alerts) ? data.alerts : [];
     if (!alerts.length) {
@@ -74,13 +96,19 @@
     `).join("");
   }
 
-  document.getElementById("refresh-map-btn").addEventListener("click", () => {
-    loadAlerts();
+  function refreshAll() {
+    loadAlerts(getAlertQuery());
     loadMapIncidents();
+  }
+
+  filterForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    refreshAll();
   });
 
-  loadAlerts();
-  loadMapIncidents();
+  document.getElementById("refresh-map-btn").addEventListener("click", refreshAll);
+
+  refreshAll();
 })();
 </script>
 {% endblock %}
